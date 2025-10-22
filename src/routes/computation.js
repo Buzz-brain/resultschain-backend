@@ -12,5 +12,7 @@ router.get('/:computationId', auth, computationController.getComputation);
 router.get('/verify/:computationId', auth, computationController.verifyComputation);
 // Verify transaction ID
 router.get('/verify/tx/:txId', auth, computationController.verifyTxId);
+// Download computation PDF
+router.get('/:computationId/download', auth, computationController.downloadComputationPdf);
 
 module.exports = router;

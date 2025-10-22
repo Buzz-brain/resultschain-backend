@@ -1,11 +1,15 @@
 const OgrRecord = require('../models/OgrRecord');
 
 // Helper: statuses considered "approved enough" to surface as approved results
-const APPROVED_STATUSES = ['hod_signed', 'dean_signed', 'dvc_signed', 'finalized', 'final_approved', 'approved'];
+// 'finalized' is equivalent to 'final_approved' for display purposes; keep it out of the non-final approved list
+const APPROVED_STATUSES = ['hod_signed', 'dean_signed', 'dvc_signed', 'approved'];
 
 exports.getApprovedResults = async (req, res) => {
   try {
-    const ogs = await OgrRecord.find({ status: { $in: APPROVED_STATUSES }, parsedJson: { $exists: true } }).populate('uploader', 'name email role');
+    // For listing approved results we want to include both non-final approved statuses
+    // and final statuses (e.g., 'finalized' / 'final_approved') so the UI shows them.
+    const VISIBLE_APPROVED_STATUSES = [...APPROVED_STATUSES, 'finalized', 'final_approved'];
+    const ogs = await OgrRecord.find({ status: { $in: VISIBLE_APPROVED_STATUSES }, parsedJson: { $exists: true } }).populate('uploader', 'name email role');
     const items = [];
     ogs.forEach(o => {
       const students = o.parsedJson?.students || [];
@@ -126,13 +130,31 @@ exports.getDashboardStats = async (req, res) => {
     // For simplicity, count OGRs where uploader == userId or where approvalChain mentions the user
     const totalResults = await require('../models/OgrRecord').countDocuments({ parsedJson: { $exists: true } });
 
-    const pendingApproval = await require('../models/OgrRecord').countDocuments({ uploader: userId, status: 'pending' });
+    // Compute pendingApproval based on the user's role.
+    // Approver roles act on specific statuses (same mapping as getPendingResults)
+    const roleToStatus = {
+      'HOD': 'submitted',
+      'DEAN': 'hod_signed',
+      'DVC': 'dean_signed',
+      'VC': 'dvc_signed'
+    };
+    const userRole = req.user.role;
+    let pendingApproval = 0;
+    if (roleToStatus[userRole]) {
+      // Count all OGRs currently at the status this role should act on
+      pendingApproval = await require('../models/OgrRecord').countDocuments({ status: roleToStatus[userRole], parsedJson: { $exists: true } });
+    } else {
+      // Fallback: count submitted OGRs uploaded by this user
+      pendingApproval = await require('../models/OgrRecord').countDocuments({ uploader: userId, status: 'submitted', parsedJson: { $exists: true } });
+    }
 
-    const approvedCount = await require('../models/OgrRecord').countDocuments({ status: { $in: ['hod_signed', 'dean_signed', 'dvc_signed', 'finalized', 'final_approved', 'approved'] }, parsedJson: { $exists: true } });
+  // approvedCount should count non-final approved statuses + final equivalents
+  const approvedCount = await require('../models/OgrRecord').countDocuments({ status: { $in: ['hod_signed', 'dean_signed', 'dvc_signed', 'approved'] }, parsedJson: { $exists: true } });
 
-    const rejectedCount = await require('../models/OgrRecord').countDocuments({ status: 'rejected', parsedJson: { $exists: true } });
+  const rejectedCount = await require('../models/OgrRecord').countDocuments({ status: 'rejected', parsedJson: { $exists: true } });
 
-    const finalApprovedCount = await require('../models/OgrRecord').countDocuments({ status: 'final_approved', parsedJson: { $exists: true } });
+  // finalApproved should count both explicit 'final_approved' and 'finalized'
+  const finalApprovedCount = await require('../models/OgrRecord').countDocuments({ status: { $in: ['final_approved', 'finalized'] }, parsedJson: { $exists: true } });
 
     res.json({
       totalResults,

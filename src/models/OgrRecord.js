@@ -6,7 +6,8 @@ const ogrRecordSchema = new mongoose.Schema({
   uploader: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   filePath: { type: String, required: true },
   notes: { type: String },
-  status: { type: String, enum: ['parsing', 'parsed', 'submitted', 'hod_signed', 'computed', 'dean_signed', 'finalized', 'rejected'], default: 'parsing' },
+  // Include all statuses used by the approval workflow
+  status: { type: String, enum: ['parsing', 'parsed', 'submitted', 'hod_signed', 'dean_signed', 'dvc_signed', 'computed', 'finalized', 'approved', 'final_approved', 'rejected'], default: 'parsing' },
   payloadHash: { type: String },
   parsedJson: { type: mongoose.Schema.Types.Mixed },
   anchors: [{ type: mongoose.Schema.Types.Mixed }],
